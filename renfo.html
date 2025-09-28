@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Programme Sportif</title>
+<style>
+  body {
+    font-family: Arial, sans-serif;
+    margin: 20px;
+    background: #f0f4f8;
+    color: #333;
+  }
+  h1 {
+    text-align: center;
+    color: #2c3e50;
+  }
+  .exercise {
+    background: #fff;
+    border-radius: 10px;
+    padding: 15px;
+    margin-bottom: 15px;
+    box-shadow: 0 2px 5px rgb(0 0 0 / 0.1);
+  }
+  label {
+    display: block;
+    margin-top: 8px;
+    font-weight: 600;
+    color: #34495e;
+  }
+  input[type="number"], textarea {
+    width: 100%;
+    padding: 8px;
+    margin-top: 4px;
+    box-sizing: border-box;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    font-size: 14px;
+    font-family: inherit;
+  }
+  textarea {
+    resize: vertical;
+  }
+  button {
+    margin: 10px 5px 20px 5px;
+    padding: 12px 25px;
+    font-size: 16px;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    background: #2980b9;
+    color: white;
+    transition: background 0.3s ease;
+  }
+  button:disabled {
+    background: #95a5a6;
+    cursor: not-allowed;
+  }
+  button:hover:not(:disabled) {
+    background: #1c5980;
+  }
+  .round-title {
+    font-weight: bold;
+    margin-top: 20px;
+    font-size: 20px;
+    color: #2c3e50;
+    text-align: center;
+  }
+  #chartContainer {
+    background: white;
+    border-radius: 10px;
+    padding: 15px;
+    box-shadow: 0 2px 5px rgb(0 0 0 / 0.1);
+    margin-top: 30px;
+  }
+</style>
+</head>
+<body>
+
+<h1>Programme Sportif</h1>
+
+<div id="app"></div>
+
+<div style="text-align:center;">
+  <button id="prevRound">Round précédent</button>
+  <button id="nextRound">Round suivant</button>
+</div>
+
+<div id="chartContainer">
+  <h2 style="text-align:center; color:#2c3e50;">Graphique des répétitions totales par exercice</h2>
+  <canvas id="resultsChart" width="400" height="250"></canvas>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+const exercises = [
+  { name: "Superman battements de jambe", perSide: true, defaultReps: 10 },
+  { name: "Soulevé fesses battements jambes", perSide: true, defaultReps: 10 },
+  { name: "Ballon extension", perSide: false, defaultReps: 10 },
+  { name: "Squat 1 jambe", perSide: true, defaultReps: 10 }
+];
+const totalRounds = 4;
+let currentRound = 1;
+
+// Dates des rounds (aujourd'hui + jours précédents)
+const roundDates = [];
+for(let i=0; i<totalRounds; i++) {
+  const d = new Date();
+  d.setDate(d.getDate() - (totalRounds - 1 - i));
+  roundDates.push(d.toLocaleDateString());
+}
+
+let data = {};
+
+// Charger données depuis localStorage
+function loadData() {
+  const saved = localStorage.getItem('programmeSportifData');
+  if (saved) {
+    data = JSON.parse(saved);
+  } else {
+    for(let r=1; r<=totalRounds; r++) {
+      data[r] = {};
+      exercises.forEach((ex, i) => {
+        data[r][i] = { repsLeft: '', repsRight: '', reps: '', comment: '' };
+      });
+    }
+  }
+}
+
+// Sauvegarder données dans localStorage
+function saveData() {
+  localStorage.setItem('programmeSportifData', JSON.stringify(data));
+  updateChart();
+}
+
+// Créer le formulaire pour le round courant
+function renderRound() {
+  const app = document.getElementById('app');
+  app.innerHTML = `<div class="round-title">Round ${currentRound} / ${totalRounds} - ${roundDates[currentRound-1]}</div>`;
+  
+  exercises.forEach((ex, i) => {
+    const exData = data[currentRound][i];
+    let html = `<div class="exercise"><strong>${ex.name}</strong>`;
+    if (ex.perSide) {
+      html += `
+        <label>Côté gauche (répétitions): 
+          <input type="number" min="0" value="${exData.repsLeft}" id="repsLeft-${i}" />
+        </label>
+        <label>Côté droit (répétitions): 
+          <input type="number" min="0" value="${exData.repsRight}" id="repsRight-${i}" />
+        </label>
+      `;
+    } else {
+      html += `
+        <label>Répétitions: 
+          <input type="number" min="0" value="${exData.reps}" id="reps-${i}" />
+        </label>
+      `;
+    }
+    html += `
+      <label>Commentaires:
+        <textarea id="comment-${i}" rows="2">${exData.comment}</textarea>
+      </label>
+    </div>`;
+    app.innerHTML += html;
+  });
+
+  // Ajouter écouteurs pour sauvegarder à chaque changement
+  exercises.forEach((ex, i) => {
+    if (ex.perSide) {
+      document.getElementById(`repsLeft-${i}`).addEventListener('input', e => {
+        data[currentRound][i].repsLeft = e.target.value;
+        saveData();
+      });
+      document.getElementById(`repsRight-${i}`).addEventListener('input', e => {
+        data[currentRound][i].repsRight = e.target.value;
+        saveData();
+      });
+    } else {
+      document.getElementById(`reps-${i}`).addEventListener('input', e => {
+        data[currentRound][i].reps = e.target.value;
+        saveData();
+      });
+    }
+    document.getElementById(`comment-${i}`).addEventListener('input', e => {
+      data[currentRound][i].comment = e.target.value;
+      saveData();
+    });
+  });
+}
+
+// Calculer totaux par exercice sur tous les rounds
+function getTotals() {
+  const totals = exercises.map((ex, i) => {
+    let sum = 0;
+    for(let r=1; r<=totalRounds; r++) {
+      const p = data[r][i];
+      if (ex.perSide) {
+        sum += Number(p.repsLeft) || 0;
+        sum += Number(p.repsRight) || 0;
+      } else {
+        sum += Number(p.reps) || 0;
+      }
+    }
+    return sum;
+  });
+  return totals;
+}
+
+// Mettre à jour le graphique
+let chart;
+function updateChart() {
+  const ctx = document.getElementById('resultsChart').getContext('2d');
+  const totals = getTotals();
+  if(chart) {
+    chart.data.datasets[0].data = totals;
+    chart.update();
+  } else {
+    chart = new Chart(ctx, {
+      type: 'bar',
+      data: {
+        labels: exercises.map(e => e.name),
+        datasets: [{
+          label: 'Total répétitions',
+          data: totals,
+          backgroundColor: [
+            '#3498db',
+            '#e67e22',
+            '#2ecc71',
+            '#9b59b6'
+          ]
+        }]
+      },
+      options: {
+        responsive: true,
+        scales: {
+          y: {
+            beginAtZero: true,
+            ticks: { stepSize: 5 }
+          }
+        }
+      }
+    });
+  }
+}
+
+// Navigation rounds
+document.getElementById('prevRound').addEventListener('click', () => {
+  if (currentRound > 1) {
+    currentRound--;
+    renderRound();
+  }
+});
+document.getElementById('nextRound').addEventListener('click', () => {
+  if (currentRound < totalRounds) {
+    currentRound++;
+    renderRound();
+  }
+});
+
+// Initialisation
+loadData();
+renderRound();
+updateChart();
+</script>
+
+</body>
+</html>
